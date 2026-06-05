@@ -1,0 +1,52 @@
+import { createBrowserRouter } from "react-router";
+import { Outlet } from "react-router";
+import { AssistantPage } from "./pages/AssistantPage";
+import { FullAIChatPage } from "./pages/FullAIChatPage";
+import { FullAIChatPageV2 } from "./pages/FullAIChatPageV2";
+import FullBOMResultsPage from "./pages/FullBOMResultsPage";
+import LandscapeBOMPage from "./pages/LandscapeBOMPage";
+import { PageSwitcher } from "./components/PageSwitcher";
+import { PhoneFrame } from "./components/PhoneFrame";
+
+function PrototypeShell() {
+  return (
+    <>
+      <PageSwitcher />
+      <Outlet />
+    </>
+  );
+}
+
+export const router = createBrowserRouter([
+  {
+    path: "/",
+    Component: PrototypeShell,
+    children: [
+      {
+        Component: PhoneFrame,
+        children: [
+          {
+            index: true,
+            Component: AssistantPage,
+          },
+          {
+            path: "chat",
+            Component: FullAIChatPage,
+          },
+          {
+            path: "chat-v2",
+            Component: FullAIChatPageV2,
+          },
+          {
+            path: "bom-landscape",
+            Component: LandscapeBOMPage,
+          },
+          {
+            path: "bom-results",
+            Component: FullBOMResultsPage,
+          },
+        ],
+      },
+    ],
+  },
+]);

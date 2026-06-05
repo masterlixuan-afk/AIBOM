@@ -1,0 +1,138 @@
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #edf0f4;
+}
+
+.prototype-stage {
+  min-height: 100vh;
+  padding: 68px 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 8%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 34%),
+    linear-gradient(180deg, #f7f8fa 0%, #e6eaf0 100%);
+  overflow: auto;
+}
+
+.iphone-shell {
+  --phone-width: min(390px, calc(100vw - 32px));
+  width: var(--phone-width);
+  aspect-ratio: 390 / 844;
+  position: relative;
+  padding: 12px;
+  border-radius: 56px;
+  background: linear-gradient(145deg, #111 0%, #2a2a2d 48%, #050505 100%);
+  box-shadow:
+    0 34px 80px rgba(15, 23, 42, 0.32),
+    0 12px 24px rgba(15, 23, 42, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.iphone-shell-landscape {
+  --phone-width: min(844px, calc(100vw - 32px));
+  aspect-ratio: 844 / 390;
+}
+
+.iphone-shell-results {
+  --phone-width: min(430px, calc(100vw - 32px));
+  aspect-ratio: 430 / 900;
+  padding: 10px;
+  border-radius: 52px;
+}
+
+.iphone-glass {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  border-radius: 44px;
+  overflow: hidden;
+  background: #000;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 0 26px rgba(255, 255, 255, 0.06);
+}
+
+.iphone-shell-results .iphone-glass {
+  border-radius: 42px;
+}
+
+.iphone-shell-results .prototype-phone-screen {
+  border-radius: 38px;
+}
+
+.prototype-phone-screen {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  border-radius: 40px;
+  background: #fff;
+  transform: translateZ(0);
+  contain: paint;
+}
+
+.iphone-side-button {
+  position: absolute;
+  z-index: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #36363a, #111);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.12);
+}
+
+.iphone-side-button-left {
+  left: -3px;
+  top: 118px;
+  width: 4px;
+  height: 72px;
+}
+
+.iphone-side-button-right-top {
+  right: -3px;
+  top: 146px;
+  width: 4px;
+  height: 92px;
+}
+
+.iphone-side-button-right-bottom {
+  right: -3px;
+  top: 260px;
+  width: 4px;
+  height: 92px;
+}
+
+.prototype-phone-screen .fixed {
+  position: absolute;
+}
+
+.prototype-phone-screen .h-screen,
+.prototype-phone-screen .min-h-screen {
+  height: 100%;
+  min-height: 100%;
+}
+
+.prototype-phone-screen .max-w-md,
+.prototype-phone-screen .max-w-\[480px\] {
+  max-width: none;
+}
+
+.prototype-phone-screen .shadow-xl,
+.prototype-phone-screen .shadow-2xl {
+  box-shadow: none;
+}
+
+@media (max-height: 760px) {
+  .prototype-stage {
+    align-items: flex-start;
+  }
+}
