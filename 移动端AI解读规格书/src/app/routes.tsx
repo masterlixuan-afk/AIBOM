@@ -5,6 +5,9 @@ import { FullAIChatPage } from "./pages/FullAIChatPage";
 import { FullAIChatPageV2 } from "./pages/FullAIChatPageV2";
 import FullBOMResultsPage from "./pages/FullBOMResultsPage";
 import LandscapeBOMPage from "./pages/LandscapeBOMPage";
+import BOMReplacementPage from "./pages/BOMReplacementPage";
+import BOMHomePage from "./pages/BOMHomePage";
+import BOMUploadPage from "./pages/BOMUploadPage";
 import { PageSwitcher } from "./components/PageSwitcher";
 import { PhoneFrame } from "./components/PhoneFrame";
 
@@ -44,6 +47,18 @@ export const router = createBrowserRouter([
           {
             path: "bom-results",
             Component: FullBOMResultsPage,
+          },
+          {
+            path: "bom",
+            Component: BOMHomePage,
+          },
+          {
+            path: "bom-upload",
+            Component: BOMUploadPage,
+          },
+          {
+            path: "bom-replace",
+            Component: BOMReplacementPage,
           },
         ],
       },

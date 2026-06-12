@@ -8,11 +8,15 @@ import {
   Send,
   MoreHorizontal,
   ChevronRight,
+  Camera,
+  Images,
+  MessageCircle,
+  FolderOpen,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { MessageBubble } from "../components/MessageBubble";
 import { MatchingPreferenceModal } from "../components/MatchingPreferenceModal";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 interface Message {
   id: string;
@@ -98,6 +102,8 @@ function extractPreferenceIntent(text: string) {
 
 export const FullAIChatPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const uploadHandled = useRef(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
   const [isVoiceMode, setIsVoiceMode] = useState(false);
@@ -293,10 +299,20 @@ export const FullAIChatPage = () => {
     }, 2000);
   };
 
+  useEffect(() => {
+    const uploadMessage = (location.state as { bomUploadMessage?: string } | null)?.bomUploadMessage;
+    if (!uploadMessage || uploadHandled.current) return;
+    uploadHandled.current = true;
+    window.history.replaceState({}, document.title);
+    handleSend(uploadMessage);
+  }, []);
+
   return (
     <div className="flex flex-col h-screen bg-[#F5F5F5] font-sans relative">
       {/* Header */}
-      <header className="bg-white h-12 flex items-center px-4 shrink-0 border-b border-gray-100 z-10">
+      <header className={`bg-white h-12 flex items-center px-4 shrink-0 border-b border-gray-100 z-10 transition-transform duration-300 ${
+        showUploadMenu ? "-translate-y-[108px]" : ""
+      }`}>
         <button onClick={() => navigate(-1)} className="p-1 -ml-1">
           <ChevronLeft className="w-6 h-6 text-[#333]" />
         </button>
@@ -311,7 +327,9 @@ export const FullAIChatPage = () => {
       {/* Message List */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-32"
+        className={`flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-32 transition-transform duration-300 ${
+          showUploadMenu ? "-translate-y-[108px]" : ""
+        }`}
       >
         {messages.length === 0 ? (
           <div className="pt-8 flex flex-col items-center">
@@ -429,31 +447,31 @@ export const FullAIChatPage = () => {
                           : "bg-green-50 text-green-600 border-green-100";
 
                       return (
-                        <div key={idx} className="rounded-lg border border-gray-100 bg-gray-50/70 p-2">
+                        <div key={idx} className="rounded-lg border border-gray-200 bg-white p-2">
                           <div className="flex items-center justify-between gap-2 mb-1.5">
                             <span className="text-[10px] font-bold text-gray-900">#{idx + 1}</span>
                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${statusClass}`}>{statusText}</span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <section className="rounded-md bg-white border border-gray-100 p-2">
+                          <div className="grid grid-cols-2 divide-x divide-gray-200">
+                            <section className="min-w-0 py-1 pr-2">
                               <div className="text-[9px] font-bold text-gray-400 mb-1">原型号</div>
                               <div className="space-y-0.5 text-[10px] leading-[1.35]">
                                 <div className="font-bold text-gray-900 truncate">{item.original?.model || "--"}</div>
-                                <div className="text-gray-500 truncate">{item.original?.package || "--"}</div>
-                                <div className="text-gray-500 line-clamp-2">{item.original?.params || "--"}</div>
+                                <div className="font-medium text-gray-800 truncate">{item.original?.package || "--"}</div>
+                                <div className="font-medium text-gray-800 line-clamp-2">{item.original?.params || "--"}</div>
                               </div>
                             </section>
 
-                            <section className="rounded-md bg-white border border-gray-100 p-2">
+                            <section className="min-w-0 py-1 pl-2">
                               <div className="text-[9px] font-bold text-gray-400 mb-1">匹配到的</div>
                               {isFailed ? (
                                 <div className="text-[10px] text-gray-500 leading-[1.35]">没有匹配到合适商品</div>
                               ) : (
                                 <div className="space-y-0.5 text-[10px] leading-[1.35]">
                                   <div className="font-bold text-[#0086E6] truncate">{item.model}</div>
-                                  <div className="text-gray-600 truncate">{item.brand}</div>
-                                  <div className="text-gray-500 truncate">SOT-23-6 / 17V-3A</div>
+                                  <div className="font-medium text-gray-800 truncate">{item.brand}</div>
+                                  <div className="font-medium text-gray-800 truncate">SOT-23-6 / 17V-3A</div>
                                 </div>
                               )}
                             </section>
@@ -755,44 +773,9 @@ export const FullAIChatPage = () => {
       </AnimatePresence>
 
       {/* Bottom Input Area */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-3 pb-8 z-50">
-        <AnimatePresence>
-          {showUploadMenu && (
-            <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.95 }}
-              className="absolute bottom-full left-3 mb-2 bg-white rounded-2xl shadow-xl border border-gray-100 p-2 flex flex-col gap-1 z-[60] min-w-[120px]"
-            >
-              <button 
-                onClick={() => {
-                  setShowUploadMenu(false);
-                  handleSend("已选择图片文件：PCBA_Layout.jpg");
-                }}
-                className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 rounded-xl transition-colors"
-              >
-                <div className="w-8 h-8 bg-blue-50 text-blue-500 rounded-lg flex items-center justify-center">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                </div>
-                <span className="text-[14px] text-gray-700 font-medium">照片/图片</span>
-              </button>
-              <div className="h-px bg-gray-50 mx-2" />
-              <button 
-                onClick={() => {
-                  setShowUploadMenu(false);
-                  handleSend("Project_BOM_List.pdf BOM匹配");
-                }}
-                className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 rounded-xl transition-colors"
-              >
-                <div className="w-8 h-8 bg-orange-50 text-orange-500 rounded-lg flex items-center justify-center">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
-                </div>
-                <span className="text-[14px] text-gray-700 font-medium">文档/BOM</span>
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
+      <div
+        className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-100 bg-white px-3 pb-8 pt-3"
+      >
         <div className="flex items-center gap-3">
           <button 
             onClick={() => setShowUploadMenu(!showUploadMenu)}
@@ -894,6 +877,52 @@ export const FullAIChatPage = () => {
             </button>
           )}
         </div>
+        <AnimatePresence>
+          {showUploadMenu && (
+            <>
+              <motion.button
+                type="button"
+                aria-label="关闭上传面板"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setShowUploadMenu(false)}
+                className="fixed inset-0 -z-10 bg-transparent"
+              />
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 108, opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.25 }}
+                className="overflow-hidden"
+              >
+                <div className="mt-2 grid h-[100px] grid-cols-4 gap-2">
+                  {[
+                    { label: "微信文件", icon: MessageCircle, color: "bg-green-50 text-green-600", message: "已从微信选择 BOM 文件：Project_BOM_List.xlsx BOM匹配" },
+                    { label: "本地文件", icon: FolderOpen, color: "bg-orange-50 text-orange-500", message: "已从手机本地选择 BOM 文件：Project_BOM_List.xlsx BOM匹配" },
+                    { label: "拍摄", icon: Camera, color: "bg-blue-50 text-blue-500", message: "已拍摄 BOM 图片：BOM_Photo.jpg BOM匹配" },
+                    { label: "相册", icon: Images, color: "bg-purple-50 text-purple-500", message: "已从相册选择 BOM 图片：BOM_Image.jpg BOM匹配" },
+                  ].map(({ label, icon: Icon, color, message }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        setShowUploadMenu(false);
+                        handleSend(message);
+                      }}
+                      className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-gray-50 px-1 active:bg-gray-100"
+                    >
+                      <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${color}`}>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span className="whitespace-nowrap text-[11px] font-medium text-gray-700">{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

@@ -45,10 +45,8 @@ body,
 }
 
 .iphone-shell-results {
-  --phone-width: min(430px, calc(100vw - 32px));
-  aspect-ratio: 430 / 900;
-  padding: 10px;
-  border-radius: 52px;
+  --phone-width: min(390px, calc(100vw - 32px));
+  aspect-ratio: 390 / 844;
 }
 
 .iphone-glass {

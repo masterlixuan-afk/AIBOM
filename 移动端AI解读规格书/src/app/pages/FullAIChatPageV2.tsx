@@ -136,7 +136,7 @@ export const FullAIChatPageV2 = () => {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
-          content: "为您完成 BOM 智能配单。本次识别结果如下：\n\n✅ 完全匹配 24 行\n⚠️ 待确认 1 行\n❌ 无法匹配 1 行\n\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。",
+          content: "为您完成 BOM 智能配单。本次识别结果如下：\n✅ 完全匹配 24 行\n⚠️ 待确认 1 行\n❌ 无法匹配 1 行\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。",
           recommendations: [
             {
               model: "TPS563201DDCR",
@@ -198,7 +198,7 @@ export const FullAIChatPageV2 = () => {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
-          content: "为您完成 BOM 智能配单。本次识别结果如下：\n\n✅ 完全匹配 24 行\n⚠️ 待确认 1 行\n❌ 无法匹配 1 行\n\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。",
+          content: "为您完成 BOM 智能配单。本次识别结果如下：\n✅ 完全匹配 24 行\n⚠️ 待确认 1 行\n❌ 无法匹配 1 行\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。",
           recommendations: [
             {
               model: "TPS563201DDCR",
@@ -335,7 +335,7 @@ export const FullAIChatPageV2 = () => {
                 <div className="mt-2 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
                   {/* 头部：回复文案 + 状态统计 */}
                   <div className="p-4 bg-white">
-                    <div className="text-[14px] text-gray-800 leading-relaxed mb-3 whitespace-pre-wrap">
+                    <div className="text-[14px] text-gray-800 leading-[1.45] mb-2 whitespace-pre-wrap">
                       {msg.content}
                     </div>
                     <div className="flex items-center justify-between py-2 px-3 bg-blue-50/50 rounded-xl border border-blue-100/30">

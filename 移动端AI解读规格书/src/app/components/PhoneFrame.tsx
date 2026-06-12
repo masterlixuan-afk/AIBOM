@@ -3,7 +3,7 @@ import { Outlet, useLocation } from "react-router";
 export function PhoneFrame() {
   const location = useLocation();
   const isLandscape = location.pathname === "/bom-landscape";
-  const isBomResults = location.pathname === "/bom-results";
+  const isBomResults = location.pathname === "/bom-results" || location.pathname === "/bom-replace";
 
   return (
     <main className="prototype-stage">

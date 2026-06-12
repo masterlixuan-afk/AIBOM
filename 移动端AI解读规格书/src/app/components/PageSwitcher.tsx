@@ -4,8 +4,10 @@ import { useLocation, useNavigate } from "react-router";
 const pages = [
   { path: "/", label: "Home", display: "/home" },
   { path: "/chat", label: "Chat", display: "/chat" },
-  { path: "/chat-v2", label: "Chat V2", display: "/chat-v2" },
-  { path: "/bom-landscape", label: "BOM", display: "/bom-landscape" },
+  { path: "/bom", label: "BOM 配单主页", display: "/bom" },
+  { path: "/bom-results", label: "BOM 匹配清单", display: "/bom-results" },
+  { path: "/bom-replace", label: "更换匹配商品", display: "/bom-replace" },
+  { path: "/bom-landscape", label: "BOM 横屏", display: "/bom-landscape" },
 ];
 
 export function PageSwitcher() {
