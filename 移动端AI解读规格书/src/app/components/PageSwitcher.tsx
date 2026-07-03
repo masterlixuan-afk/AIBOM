@@ -2,9 +2,9 @@ import { Copy, RotateCw } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 
 const pages = [
-  { path: "/", label: "Home", display: "/home" },
   { path: "/chat", label: "Chat", display: "/chat" },
   { path: "/bom", label: "BOM 配单主页", display: "/bom" },
+  { path: "/bom-wechat-upload", label: "微信文件上传", display: "/bom-wechat-upload" },
   { path: "/bom-results", label: "BOM 匹配清单", display: "/bom-results" },
   { path: "/bom-replace", label: "更换匹配商品", display: "/bom-replace" },
   { path: "/bom-landscape", label: "BOM 横屏", display: "/bom-landscape" },

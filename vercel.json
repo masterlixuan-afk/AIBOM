@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm --prefix \"移动端AI解读规格书\" install",
+  "buildCommand": "npm --prefix \"移动端AI解读规格书\" run build",
+  "outputDirectory": "移动端AI解读规格书/dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

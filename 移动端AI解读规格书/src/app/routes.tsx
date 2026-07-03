@@ -1,6 +1,5 @@
 import { createBrowserRouter } from "react-router";
-import { Outlet } from "react-router";
-import { AssistantPage } from "./pages/AssistantPage";
+import { Navigate, Outlet } from "react-router";
 import { FullAIChatPage } from "./pages/FullAIChatPage";
 import { FullAIChatPageV2 } from "./pages/FullAIChatPageV2";
 import FullBOMResultsPage from "./pages/FullBOMResultsPage";
@@ -8,6 +7,7 @@ import LandscapeBOMPage from "./pages/LandscapeBOMPage";
 import BOMReplacementPage from "./pages/BOMReplacementPage";
 import BOMHomePage from "./pages/BOMHomePage";
 import BOMUploadPage from "./pages/BOMUploadPage";
+import WechatBOMUploadPage from "./pages/WechatBOMUploadPage";
 import { PageSwitcher } from "./components/PageSwitcher";
 import { PhoneFrame } from "./components/PhoneFrame";
 
@@ -30,7 +30,7 @@ export const router = createBrowserRouter([
         children: [
           {
             index: true,
-            Component: AssistantPage,
+            element: <Navigate to="/chat" replace />,
           },
           {
             path: "chat",
@@ -55,6 +55,10 @@ export const router = createBrowserRouter([
           {
             path: "bom-upload",
             Component: BOMUploadPage,
+          },
+          {
+            path: "bom-wechat-upload",
+            Component: WechatBOMUploadPage,
           },
           {
             path: "bom-replace",

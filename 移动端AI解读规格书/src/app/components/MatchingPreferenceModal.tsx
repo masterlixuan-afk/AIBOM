@@ -3,16 +3,37 @@ import { useState } from "react";
 
 interface MatchingPreferenceModalProps {
   onClose: () => void;
+  onConfirm: (preferences: string[]) => void;
 }
 
 const deliveryOptions = ["不限", "1天内", "4天内", "7天内"];
 const brandOptions = ["不限", "国产（内地）", "国产（台系）", "国际品牌"];
 
-export function MatchingPreferenceModal({ onClose }: MatchingPreferenceModalProps) {
+export function MatchingPreferenceModal({ onClose, onConfirm }: MatchingPreferenceModalProps) {
   const [priceFirst, setPriceFirst] = useState(false);
   const [delivery, setDelivery] = useState("不限");
   const [brand, setBrand] = useState("不限");
   const [customBrand, setCustomBrand] = useState("");
+
+  const handleConfirm = () => {
+    const preferences: string[] = [];
+
+    if (priceFirst) {
+      preferences.push("价格优先");
+    }
+
+    if (delivery !== "不限") {
+      preferences.push(`交期${delivery}`);
+    }
+
+    if (customBrand.trim()) {
+      preferences.push(`指定品牌为${customBrand.trim()}`);
+    } else if (brand !== "不限") {
+      preferences.push(`品牌为${brand.replace(/[（）]/g, "")}`);
+    }
+
+    onConfirm(preferences.length ? preferences : ["按交付方式优先匹配现货"]);
+  };
 
   return (
     <div className="fixed inset-0 z-[220] flex items-end bg-black/45">
@@ -98,7 +119,7 @@ export function MatchingPreferenceModal({ onClose }: MatchingPreferenceModalProp
         </div>
 
         <footer className="shrink-0 border-t border-black/5 bg-white px-4 pb-6 pt-3">
-          <button onClick={onClose} className="h-12 w-full rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white active:bg-[#0066D6]">
+          <button onClick={handleConfirm} className="h-12 w-full rounded-xl bg-[#007AFF] text-[15px] font-semibold text-white active:bg-[#0066D6]">
             确认并重新匹配
           </button>
         </footer>

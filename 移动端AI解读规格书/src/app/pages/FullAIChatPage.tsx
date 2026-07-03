@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+﻿import React, { useState, useRef, useEffect } from "react";
 import {
   ChevronLeft,
   Keyboard,
@@ -12,6 +12,9 @@ import {
   Images,
   MessageCircle,
   FolderOpen,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { MessageBubble } from "../components/MessageBubble";
@@ -22,7 +25,13 @@ interface Message {
   id: string;
   type: "ai" | "user";
   content: string;
+  attachment?: {
+    type: "image";
+    name: string;
+    url: string;
+  };
   preferences?: string[];
+  hidePreferenceInfo?: boolean;
   recommendations?: {
     model: string;
     brand: string;
@@ -35,6 +44,69 @@ interface Message {
       package: string;
     }
   }[];
+}
+
+type UploadParseState = {
+  status: "checking" | "success" | "failed";
+  fileName: string;
+  kind: "file" | "image";
+} | null;
+
+const bomMatchSummary = "本次识别结果如下：\n\n共识别 26 行\n完全匹配 24 行：现货 18 行、订货 4 行、海外代购 2 行，最长交期 15个工作日\n待确认 1 行\n无法匹配 1 行\n合计金额 ¥1,069.00\n整单交期 15个工作日\n\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。";
+
+const bomRecommendations: NonNullable<Message["recommendations"]> = [
+  {
+    model: "SY8103ADC",
+    brand: "TI (德州仪器)",
+    price: "¥0.4625",
+    stock: "32.7万",
+    img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop",
+    original: {
+      model: "SY8103ADC",
+      params: "18V/3A Buck",
+      package: "SOT-23-6"
+    }
+  },
+  {
+    model: "RC0603FR-0710KL",
+    brand: "Uniroyal (厚声)",
+    price: "¥0.012",
+    stock: "100万",
+    img: "https://images.unsplash.com/photo-1591488320449-011701bb6704?q=80&w=200&auto=format&fit=crop",
+    original: {
+      model: "RC0603FR-0710KL",
+      params: "10KΩ ±1% 1/10W",
+      package: "0603"
+    }
+  },
+  {
+    model: "未找到匹配型号",
+    brand: "--",
+    price: "--",
+    stock: "0",
+    img: "",
+    original: {
+      model: "CUSTOM-IC-99",
+      params: "Special logic controller",
+      package: "BGA-144"
+    }
+  },
+  {
+    model: "SGM2019-ADJ",
+    brand: "SGMICRO (圣邦微)",
+    price: "¥0.1842",
+    stock: "4.2万",
+    img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop",
+    original: {
+      model: "SGM2019-ADJ",
+      params: "LDO 300mA",
+      package: "SOT-23-5"
+    }
+  }
+];
+
+function buildPreferenceMatchMessage(preferences: string[]) {
+  return `本次将按照以下匹配逻辑重新匹配：${preferences.join("、")}。\n\n${bomMatchSummary}`;
 }
 
 function extractPreferenceIntent(text: string) {
@@ -73,11 +145,11 @@ function extractPreferenceIntent(text: string) {
     normalized.includes("快一点") ||
     normalized.includes("尽快发货")
   ) {
-    items.push("交期为1天");
+    items.push("交期优先");
   }
 
   const brandOptions = [
-    { label: "国产", keywords: ["不要国外", "不要国际", "不要进口", "不要国外的牌子", "不要国外牌子"] },
+    { label: "国产", keywords: ["不要国外", "不要国际", "不要进口", "不要国外的牌子", "不要国外品牌"] },
     { label: "国产", keywords: ["国产", "国货", "内地品牌", "大陆品牌"] },
     { label: "台产", keywords: ["台产", "台系", "台湾品牌"] },
     { label: "国际", keywords: ["国际", "进口", "国外品牌", "海外品牌"] },
@@ -100,6 +172,19 @@ function extractPreferenceIntent(text: string) {
   return items;
 }
 
+const quickPreferenceCommands = [
+  "改为低价优先",
+  "只要国产品牌",
+  "交期小于7天",
+];
+
+const bomProcessingSteps = [
+  "解析文件内容",
+  "识别BOM字段与物料需求",
+  "查询库存、价格和交期",
+  "生成匹配结果",
+];
+
 export const FullAIChatPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -113,8 +198,16 @@ export const FullAIChatPage = () => {
   const [showFullTable, setShowFullTable] = useState<{show: boolean, data?: Message['recommendations']}>({show: false});
   const [showUploadMenu, setShowUploadMenu] = useState(false);
   const [showPreferenceModal, setShowPreferenceModal] = useState(false);
+  const [loadingText, setLoadingText] = useState("AI 正在生成建议...");
+  const [bomProcessingStep, setBomProcessingStep] = useState<number | null>(null);
+  const [uploadParseState, setUploadParseState] = useState<UploadParseState>(null);
+  const [uploadParseAlert, setUploadParseAlert] = useState("");
+  const [appliedQuickCommands, setAppliedQuickCommands] = useState<Set<string>>(new Set());
   const startY = useRef<number>(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pendingResponseRef = useRef<number | null>(null);
+  const processingIntervalRef = useRef<number | null>(null);
+  const uploadParseTimeoutsRef = useRef<number[]>([]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -122,165 +215,167 @@ export const FullAIChatPage = () => {
     }
   }, [messages, isLoading]);
 
+  const applyPreferenceRematch = (preferences: string[], appliedCommand?: string) => {
+    if (pendingResponseRef.current !== null) return;
+
+    setLoadingText("正在按新的匹配偏好重新匹配...");
+    setIsLoading(true);
+    pendingResponseRef.current = window.setTimeout(() => {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now().toString(),
+          type: "ai",
+          content: buildPreferenceMatchMessage(preferences),
+          recommendations: bomRecommendations,
+          hidePreferenceInfo: true,
+        },
+      ]);
+
+      if (appliedCommand) {
+        setAppliedQuickCommands((prev) => new Set(prev).add(appliedCommand));
+      }
+
+      setIsLoading(false);
+      pendingResponseRef.current = null;
+    }, 900);
+  };
+
   const handlePreferenceConfirm = (preferences: string[]) => {
+    applyPreferenceRematch(preferences);
+  };
+
+  const handleQuickPreferenceCommand = (command: string) => {
+    if (pendingResponseRef.current !== null) return;
+    const preferences = extractPreferenceIntent(command);
+    if (!preferences.length) return;
+
     setMessages((prev) => [
       ...prev,
       {
-        id: (Date.now() + 2).toString(),
-        type: "ai",
-        content: `好的，我将按照以下偏好重新匹配：\n${preferences.map((item, index) => `${index + 1}. ${item}`).join("\n")}`,
+        id: Date.now().toString(),
+        type: "user",
+        content: command,
       },
     ]);
+    applyPreferenceRematch(preferences, command);
   };
 
-  const handleSend = (text: string) => {
-    if (!text.trim()) return;
+  const clearUploadParseTimers = () => {
+    uploadParseTimeoutsRef.current.forEach((timer) => window.clearTimeout(timer));
+    uploadParseTimeoutsRef.current = [];
+  };
+
+  const handleUploadParse = (source: "local-file" | "photo" | "album") => {
+    clearUploadParseTimers();
+    const isPhotoFailure = source === "photo";
+    const fileName = source === "local-file" ? "Project_BOM_List.xlsx" : "BOM_Image.jpg";
+    const kind = source === "local-file" ? "file" : "image";
+
+    setUploadParseState({ status: "checking", fileName, kind });
+
+    const resultTimer = window.setTimeout(() => {
+      if (isPhotoFailure) {
+        setUploadParseState(null);
+        setUploadParseAlert("无法解析文件，请重新上传");
+        const alertTimer = window.setTimeout(() => setUploadParseAlert(""), 1800);
+        uploadParseTimeoutsRef.current.push(alertTimer);
+        return;
+      }
+
+      setUploadParseState({ status: "success", fileName, kind });
+      const sendTimer = window.setTimeout(() => {
+        setUploadParseState(null);
+        handleSend(
+          kind === "image" ? "请帮我将图片解析为BOM清单" : `请帮我处理这个 BOM 文件：${fileName}`,
+          {
+            forceBomProcessing: true,
+            attachment: kind === "image"
+              ? {
+                  type: "image",
+                  name: fileName,
+                  url: "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?q=80&w=600&auto=format&fit=crop",
+                }
+              : undefined,
+          }
+        );
+      }, 650);
+      uploadParseTimeoutsRef.current.push(sendTimer);
+    }, 900);
+
+    uploadParseTimeoutsRef.current.push(resultTimer);
+  };
+
+  const handleSend = (text: string, options?: { forceBomProcessing?: boolean; attachment?: Message["attachment"] }) => {
+    if (!text.trim() || pendingResponseRef.current !== null) return;
     const hasBomRecommendations = messages.some((message) => Boolean(message.recommendations?.length));
+    const isBomUploadRequest = Boolean(options?.forceBomProcessing) || text.includes("BOM匹配");
+    const extractedPreferences = hasBomRecommendations ? extractPreferenceIntent(text) : [];
     const userMsg: Message = {
       id: Date.now().toString(),
       type: "user",
       content: text,
+      attachment: options?.attachment,
     };
     setMessages((prev) => [...prev, userMsg]);
     setInputText("");
+    setLoadingText(
+      extractedPreferences.length > 0
+        ? "正在识别您的匹配偏好..."
+        : isBomUploadRequest
+          ? "正在解析 BOM，并匹配价格、库存和交期..."
+          : "AI 正在生成建议..."
+    );
+    if (isBomUploadRequest) {
+      setBomProcessingStep(0);
+      processingIntervalRef.current = window.setInterval(() => {
+        setBomProcessingStep((step) => {
+          if (step === null || step >= bomProcessingSteps.length - 1) return step;
+          return step + 1;
+        });
+      }, 520);
+    } else {
+      setBomProcessingStep(null);
+    }
     setIsLoading(true);
 
     // Mock AI response
-    setTimeout(() => {
+    pendingResponseRef.current = window.setTimeout(() => {
       let aiMsg: Message;
       const isBomRequest = text.toLowerCase().includes("bom");
-      const extractedPreferences = hasBomRecommendations ? extractPreferenceIntent(text) : [];
 
       if (extractedPreferences.length > 0) {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
           preferences: extractedPreferences,
-          content: `已收到您的要求，你是希望按照：\n${extractedPreferences.map((item, index) => `${index + 1}. ${item}`).join("\n")}\n这${extractedPreferences.length}个要求来重新匹配对吗？`,
+          content: `已收到您的要求，是否按照：\n${extractedPreferences.map((item, index) => `${index + 1}. ${item}`).join("\n")}\n这 ${extractedPreferences.length} 个要求重新匹配？`,
         };
-      } else if (text.includes("BOM匹配")) {
+      } else if (isBomUploadRequest) {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
-          content: "为您完成 BOM 智能配单。本次识别结果如下：\n\n✅ 完全匹配 24 行\n⚠️ 待确认 1 行\n❌ 无法匹配 1 行\n\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。",
-          recommendations: [
-            {
-              model: "TPS563201DDCR",
-              brand: "TI (德州仪器)",
-              price: "¥0.4625",
-              stock: "32.7万",
-              img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop",
-              original: {
-                model: "SY8103ADC",
-                params: "18V/3A Buck",
-                package: "SOT-23-6"
-              }
-            },
-            {
-              model: "C12345",
-              brand: "Uniroyal (厚声)",
-              price: "¥0.012",
-              stock: "100万",
-              img: "https://images.unsplash.com/photo-1591488320449-011701bb6704?q=80&w=200&auto=format&fit=crop",
-              original: {
-                model: "RC0603FR-0710KL",
-                params: "10KΩ ±1% 1/10W",
-                package: "0603"
-              }
-            },
-            {
-              model: "未找到匹配型号",
-              brand: "--",
-              price: "--",
-              stock: "0",
-              img: "",
-              original: {
-                model: "CUSTOM-IC-99",
-                params: "Special logic controller",
-                package: "BGA-144"
-              }
-            },
-            {
-              model: "SGM2019-3.3YN5G",
-              brand: "SGMICRO (圣邦微)",
-              price: "¥0.1842",
-              stock: "4.2万",
-              img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop",
-              original: {
-                model: "SGM2019-ADJ",
-                params: "LDO 300mA",
-                package: "SOT-23-5"
-              }
-            }
-          ]
+          content: `为您完成 BOM 智能配单。${bomMatchSummary}`,
+          recommendations: bomRecommendations
         };
       } else if (isBomRequest) {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
-          content: "您好，如需处理 BOM 清单，请点击底部左侧按钮上传 BOM 文件或者图片哦~",
+          content: "您好，如需处理 BOM 清单，请点击底部左侧按钮上传 BOM 文件或者图片。",
         };
       } else if (false) {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
-          content: "为您完成 BOM 智能配单。本次识别结果如下：\n\n✅ 完全匹配 24 行\n⚠️ 待确认 1 行\n❌ 无法匹配 1 行\n\n您可以点击下方表格查看详情，或进入全屏工作台进行深度核对。",
-          recommendations: [
-            {
-              model: "TPS563201DDCR",
-              brand: "TI (德州仪器)",
-              price: "¥0.4625",
-              stock: "32.7万+",
-              img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop",
-              original: {
-                model: "SY8103ADC",
-                params: "18V/3A Buck",
-                package: "SOT-23-6"
-              }
-            },
-            {
-              model: "C12345",
-              brand: "Uniroyal (厚声)",
-              price: "¥0.012",
-              stock: "100万+",
-              img: "https://images.unsplash.com/photo-1591488320449-011701bb6704?q=80&w=200&auto=format&fit=crop",
-              original: {
-                model: "RC0603FR-0710KL",
-                params: "10KΩ ±1% 1/10W",
-                package: "0603"
-              }
-            },
-            {
-              model: "未找到匹配型号",
-              brand: "--",
-              price: "--",
-              stock: "0",
-              img: "",
-              original: {
-                model: "CUSTOM-IC-99",
-                params: "Special logic controller",
-                package: "BGA-144"
-              }
-            },
-            {
-              model: "SGM2019-3.3YN5G",
-              brand: "SGMICRO (圣邦微)",
-              price: "¥0.1842",
-              stock: "4.2万+",
-              img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop",
-              original: {
-                model: "SGM2019-ADJ",
-                params: "LDO 300mA",
-                package: "SOT-23-5"
-              }
-            }
-          ]
+          content: `为您完成 BOM 智能配单。${bomMatchSummary}`,
+          recommendations: bomRecommendations
         };
       } else {
         aiMsg = {
           id: (Date.now() + 1).toString(),
           type: "ai",
-          content: `针对您提到的需求，我已经为您匹配到了最合适的元器件。该芯片具备 ${
+          content: `针对您提出的需求，我已经为您匹配到合适的元器件。该芯片具备 ${
             text.includes("3A") ? "3A 输出能力" : "高效能电源管理"
           }，适用于工业级环境，输入电压支持 4.5V-17V，是目前立创商城的热销型号。`,
           recommendations: text.includes("替代") || text.includes("选型") ? [
@@ -288,16 +383,34 @@ export const FullAIChatPage = () => {
               model: "TPS563201DDCR",
               brand: "TI (德州仪器)",
               price: "¥0.4625",
-              stock: "32.7万+",
+              stock: "32.7万",
               img: "https://images.unsplash.com/photo-1591405351990-4726e33df58d?q=80&w=200&auto=format&fit=crop"
             }
           ] : undefined
         };
       }
       setMessages((prev) => [...prev, aiMsg]);
+      if (processingIntervalRef.current !== null) {
+        window.clearInterval(processingIntervalRef.current);
+        processingIntervalRef.current = null;
+      }
+      setBomProcessingStep(null);
       setIsLoading(false);
+      pendingResponseRef.current = null;
     }, 2000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (pendingResponseRef.current !== null) {
+        window.clearTimeout(pendingResponseRef.current);
+      }
+      if (processingIntervalRef.current !== null) {
+        window.clearInterval(processingIntervalRef.current);
+      }
+      clearUploadParseTimers();
+    };
+  }, []);
 
   useEffect(() => {
     const uploadMessage = (location.state as { bomUploadMessage?: string } | null)?.bomUploadMessage;
@@ -343,7 +456,7 @@ export const FullAIChatPage = () => {
               立创商城 AI 智能助手
             </h2>
             <p className="text-[14px] text-gray-500 mb-10 text-center px-10">
-              基于立创海量数据，为您提供极致的元器件咨询体验
+              基于立创海量数据，为您提供高效的元器件咨询体验
             </p>
 
             <div className="w-full space-y-6">
@@ -351,34 +464,50 @@ export const FullAIChatPage = () => {
                 <h3 className="text-[12px] font-bold text-gray-400 uppercase tracking-wider mb-3 px-2">能力清单</h3>
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    { icon: "🔍", title: "精准搜样", desc: "快速定位海量型号" },
-                    { icon: "🔄", title: "一键替方案", desc: "匹配兼容替代料" },
+                    { icon: "🔎", title: "精准搜料", desc: "快速定位海量型号" },
+                    { icon: "🔧", title: "一键替代方案", desc: "匹配兼容替代料" },
                     { icon: "📊", title: "参数解读", desc: "深度解析规格书" },
-                    { icon: "⚡", title: "AI-BOM配单", desc: "智能解析整单物料" },
+                    { icon: "⚡", title: "AI-BOM配单", desc: "" },
                   ].map((item, i) => (
-                    <div key={i} className="bg-white p-3 rounded-xl border border-gray-100 flex flex-col gap-1">
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => item.title.includes("BOM") && setShowUploadMenu(true)}
+                      className="bg-white p-3 rounded-xl border border-gray-100 flex flex-col gap-1 text-left active:bg-blue-50 active:border-[#0086E6]"
+                    >
                       <span className="text-xl">{item.icon}</span>
                       <span className="text-[13px] font-bold text-[#333]">{item.title}</span>
-                      <span className="text-[11px] text-gray-400">{item.desc}</span>
-                    </div>
+                      {item.desc && <span className="text-[11px] text-gray-400">{item.desc}</span>}
+                    </button>
                   ))}
                 </div>
               </section>
 
               <section>
-                <h3 className="text-[12px] font-bold text-gray-400 uppercase tracking-wider mb-3 px-2">试着这样对我说</h3>
+                <h3 className="text-[12px] font-bold text-gray-400 uppercase tracking-wider mb-3 px-2">
+                  {showUploadMenu ? "你可以这样操作" : "试着这样对我说"}
+                </h3>
                 <div className="space-y-2">
-                  {[
-                    "帮我找一下 TPS563201 的替代料",
-                    "我想看 10uF 0603 贴片电容的库存",
-                    "这款芯片在工业环境下的温漂表现如何？",
-                  ].map((text, i) => (
+                  {(showUploadMenu
+                    ? [
+                        "点击下方按钮上传 BOM 文件或图片",
+                        "也可以直接在输入框描述 BOM 需求",
+                      ]
+                    : [
+                        "帮我找一个 TPS563201 的替代料",
+                        "我想看 10uF 0603 贴片电容的库存",
+                        "这款芯片在工业环境下的温漂表现如何？",
+                      ]
+                  ).map((text, i) => (
                     <button
                       key={i}
-                      onClick={() => handleSend(text)}
+                      onClick={() => !showUploadMenu && handleSend(text)}
                       className="w-full text-left bg-white px-4 py-3 rounded-xl border border-gray-100 text-[14px] text-gray-700 active:bg-gray-50 transition-colors flex items-center justify-between"
                     >
-                      <span className="truncate">{text}</span>
+                      <span className="flex items-center gap-3 truncate">
+                        {showUploadMenu && <span className="shrink-0 text-[13px] font-bold italic text-gray-900">{String(i + 1).padStart(2, "0")}</span>}
+                        <span className="truncate">{text}</span>
+                      </span>
                       <div className="w-5 h-5 flex items-center justify-center text-gray-300">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                       </div>
@@ -417,6 +546,28 @@ export const FullAIChatPage = () => {
             }
 
             if (!msg.recommendations) {
+              if (msg.attachment?.type === "image") {
+                return (
+                  <motion.div
+                    key={msg.id}
+                    initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+                    className="flex justify-end"
+                  >
+                    <div className="max-w-[78%] overflow-hidden rounded-2xl bg-[#0086E6] text-white shadow-sm">
+                      <img
+                        src={msg.attachment.url}
+                        alt={msg.attachment.name}
+                        className="h-36 w-full object-cover"
+                      />
+                      <div className="px-3 py-2">
+                        <div className="text-[13px] leading-[1.45]">{msg.content}</div>
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              }
               return <MessageBubble key={msg.id} type={msg.type} content={msg.content} />;
             }
 
@@ -431,7 +582,7 @@ export const FullAIChatPage = () => {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-[0_2px_10px_rgba(0,0,0,0.04)] p-2.5">
                   <div className="text-[12px] leading-[1.55] text-gray-800 mb-2.5">
                     {msg.content.split('\n').map((line, i) => (
-                      <div key={i} className={i > 0 ? 'mt-1' : ''}>{line}</div>
+                      <div key={i} className={`${i > 0 ? 'mt-1' : ''} ${line.includes("合计金额") ? "font-bold text-[#FF3B30]" : ""}`}>{line}</div>
                     ))}
                   </div>
 
@@ -439,23 +590,24 @@ export const FullAIChatPage = () => {
                     {msg.recommendations.map((item, idx) => {
                       const isFailed = item.stock === "0" || item.model.includes("未找到");
                       const isPending = item.model.includes("SGM2019");
-                      const statusText = isFailed ? "匹配失败" : isPending ? "匹配待确认" : "匹配成功";
+                      const StatusIcon = isFailed ? XCircle : isPending ? AlertTriangle : CheckCircle2;
                       const statusClass = isFailed
                         ? "bg-red-50 text-red-600 border-red-100"
                         : isPending
                           ? "bg-orange-50 text-orange-600 border-orange-100"
                           : "bg-green-50 text-green-600 border-green-100";
+                      const isModelMismatch =
+                        item.model.trim().toLowerCase() !==
+                        (item.original?.model || "").trim().toLowerCase();
 
                       return (
                         <div key={idx} className="rounded-lg border border-gray-200 bg-white p-2">
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <span className="text-[10px] font-bold text-gray-900">#{idx + 1}</span>
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${statusClass}`}>{statusText}</span>
-                          </div>
-
                           <div className="grid grid-cols-2 divide-x divide-gray-200">
                             <section className="min-w-0 py-1 pr-2">
-                              <div className="text-[9px] font-bold text-gray-400 mb-1">原型号</div>
+                              <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold text-gray-700">
+                                <span>原需求</span>
+                                <span className="text-gray-400">#{idx + 1}</span>
+                              </div>
                               <div className="space-y-0.5 text-[10px] leading-[1.35]">
                                 <div className="font-bold text-gray-900 truncate">{item.original?.model || "--"}</div>
                                 <div className="font-medium text-gray-800 truncate">{item.original?.package || "--"}</div>
@@ -464,12 +616,17 @@ export const FullAIChatPage = () => {
                             </section>
 
                             <section className="min-w-0 py-1 pl-2">
-                              <div className="text-[9px] font-bold text-gray-400 mb-1">匹配到的</div>
+                              <div className="mb-1 flex items-center justify-between gap-1">
+                                <span className="text-[9px] font-bold text-gray-700">匹配结果</span>
+                                <span className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${statusClass}`} aria-label={isFailed ? "匹配失败" : isPending ? "匹配待确认" : "匹配成功"}>
+                                  <StatusIcon className="h-3 w-3" />
+                                </span>
+                              </div>
                               {isFailed ? (
                                 <div className="text-[10px] text-gray-500 leading-[1.35]">没有匹配到合适商品</div>
                               ) : (
                                 <div className="space-y-0.5 text-[10px] leading-[1.35]">
-                                  <div className="font-bold text-[#0086E6] truncate">{item.model}</div>
+                                  <div className={`font-bold truncate ${isModelMismatch ? "text-red-600" : "text-gray-900"}`}>{item.model}</div>
                                   <div className="font-medium text-gray-800 truncate">{item.brand}</div>
                                   <div className="font-medium text-gray-800 truncate">SOT-23-6 / 17V-3A</div>
                                 </div>
@@ -489,69 +646,143 @@ export const FullAIChatPage = () => {
                     <ChevronRight className="w-4 h-4" />
                   </button>
 
-                  <div className="mt-2 rounded-lg bg-blue-50/70 border border-blue-100 p-2">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-[11px] font-bold text-gray-900">匹配偏好</span>
-                      <button
-                        onClick={() => setShowPreferenceModal(true)}
-                        className="text-[10px] font-bold text-[#0086E6] bg-white border border-blue-100 px-2 py-1 rounded-full"
-                      >
-                        匹配偏好设置
-                      </button>
+                  {!msg.hidePreferenceInfo && (
+                    <div className="mt-2 rounded-xl bg-[#F0F7FF] border border-blue-100 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-bold text-gray-900">当前按交付方式优先匹配现货</div>
+                        </div>
+                        <button
+                          onClick={() => setShowPreferenceModal(true)}
+                          className="shrink-0 text-[10px] font-bold text-[#0086E6] bg-white border border-blue-100 px-2.5 py-1 rounded-full"
+                        >
+                          调整规则
+                        </button>
+                      </div>
+                      <div className="mt-1.5 rounded-lg bg-white/70 px-2 py-1.5 text-[10px] leading-[1.45] text-gray-700">
+                        你可以修改匹配偏好，目前支持价格、交期、品牌产地以及指定品牌。
+                      </div>
                     </div>
-                    <div className="text-[10px] leading-[1.5] text-gray-700">
-                      <p>1. 按交付方式优先匹配：现货 &gt; 在途现货 &gt; 订货或海外代购；</p>
-                      <p className="mt-1">2. 若需求中未指定品牌，系统将智能推荐合适选项。您通过对话或者点击【匹配偏好设置】灵活设置价格、交期、品牌等条件。</p>
-                    </div>
-                  </div>
+                  )}
 
                 </div>
-                <div className="mt-2 flex flex-col items-start gap-1.5 pl-1">
-                  {[
-                    "选择低价优先",
-                    "改为只匹配国产品牌",
-                    "交期小于7天",
-                  ].map((command) => (
+                {quickPreferenceCommands.some((command) => !appliedQuickCommands.has(command)) && (
+                  <div className="mt-2 flex flex-col items-start gap-1.5 pl-1">
+                    {quickPreferenceCommands.filter((command) => !appliedQuickCommands.has(command)).map((command) => (
                     <button
                       key={command}
-                      onClick={() => handleSend(command)}
+                      onClick={() => handleQuickPreferenceCommand(command)}
                       className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-left text-[12px] font-medium text-gray-800 shadow-[0_1px_4px_rgba(0,0,0,0.04)] active:bg-gray-50 active:scale-[0.99] transition"
                     >
                       <span className="truncate">{command}</span>
                       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-gray-500" />
                     </button>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </motion.div>
             );
           })
         )}
 
-        {isLoading && (
+        {uploadParseState && (
           <div className="flex justify-start">
-            <div className="bg-white px-4 py-3 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-2">
-              <div className="flex gap-1">
-                <motion.div
-                  animate={{ scale: [1, 1.5, 1], opacity: [0.3, 1, 0.3] }}
-                  transition={{ repeat: Infinity, duration: 1 }}
-                  className="w-1.5 h-1.5 bg-[#0086E6] rounded-full"
-                />
-                <motion.div
-                  animate={{ scale: [1, 1.5, 1], opacity: [0.3, 1, 0.3] }}
-                  transition={{ repeat: Infinity, duration: 1, delay: 0.2 }}
-                  className="w-1.5 h-1.5 bg-[#0086E6] rounded-full"
-                />
-                <motion.div
-                  animate={{ scale: [1, 1.5, 1], opacity: [0.3, 1, 0.3] }}
-                  transition={{ repeat: Infinity, duration: 1, delay: 0.4 }}
-                  className="w-1.5 h-1.5 bg-[#0086E6] rounded-full"
-                />
+            <div className="w-[260px] rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
+              <div className="mb-2 text-[12px] font-semibold text-gray-500">
+                正在解析上传内容
               </div>
-              <span className="text-gray-400 text-[13px]">AI 正在生成建议...</span>
+              <div className="mb-3 rounded-xl bg-gray-50 px-3 py-2">
+                <div className="truncate text-[13px] font-semibold text-gray-900">
+                  {uploadParseState.kind === "image" ? "BOM 图片" : uploadParseState.fileName}
+                </div>
+                <div className="mt-0.5 text-[11px] text-gray-500">
+                  {uploadParseState.kind === "file" ? "BOM 文件" : "BOM 图片"}
+                </div>
+              </div>
+              <div className="space-y-2">
+                {[
+                  "解析文件内容",
+                  "识别是否为 BOM 清单",
+                ].map((step, index) => {
+                  const isDone = uploadParseState.status === "success" || index === 0;
+                  return (
+                    <div key={step} className="flex items-center gap-2 text-[13px] text-gray-800">
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                        isDone ? "border-[#34C759] bg-[#34C759] text-white" : "border-gray-300 bg-white text-transparent"
+                      }`}>
+                        <CheckCircle2 className="h-3 w-3" />
+                      </span>
+                      <span>{uploadParseState.status === "success" && index === 1 ? "已识别为有效 BOM 清单" : step}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
+
+        {isLoading && (
+          <div className="flex justify-start">
+            {bomProcessingStep !== null ? (
+              <div className="w-[240px] rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[12px] font-semibold text-gray-500">查看处理过程</span>
+                  <ChevronRight className="h-4 w-4 -rotate-90 text-gray-400" />
+                </div>
+                <div className="space-y-2">
+                  {bomProcessingSteps.map((step, index) => {
+                    const isDone = index <= bomProcessingStep;
+                    return (
+                      <div key={step} className="flex items-center gap-2 text-[13px] text-gray-800">
+                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                          isDone ? "border-[#34C759] bg-[#34C759] text-white" : "border-gray-300 bg-white text-transparent"
+                        }`}>
+                          <CheckCircle2 className="h-3 w-3" />
+                        </span>
+                        <span>{step}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white px-4 py-3 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-2">
+                <div className="flex gap-1">
+                  <motion.div
+                    animate={{ scale: [1, 1.5, 1], opacity: [0.3, 1, 0.3] }}
+                    transition={{ repeat: Infinity, duration: 1 }}
+                    className="w-1.5 h-1.5 bg-[#0086E6] rounded-full"
+                  />
+                  <motion.div
+                    animate={{ scale: [1, 1.5, 1], opacity: [0.3, 1, 0.3] }}
+                    transition={{ repeat: Infinity, duration: 1, delay: 0.2 }}
+                    className="w-1.5 h-1.5 bg-[#0086E6] rounded-full"
+                  />
+                  <motion.div
+                    animate={{ scale: [1, 1.5, 1], opacity: [0.3, 1, 0.3] }}
+                    transition={{ repeat: Infinity, duration: 1, delay: 0.4 }}
+                    className="w-1.5 h-1.5 bg-[#0086E6] rounded-full"
+                  />
+                </div>
+                <span className="text-gray-400 text-[13px]">{loadingText}</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      <AnimatePresence>
+        {uploadParseAlert && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="absolute left-1/2 top-16 z-[120] -translate-x-1/2 rounded-full bg-black/80 px-4 py-2 text-[13px] font-medium text-white shadow-lg"
+          >
+            {uploadParseAlert}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showPreferenceModal && (
@@ -561,7 +792,13 @@ export const FullAIChatPage = () => {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <MatchingPreferenceModal onClose={() => setShowPreferenceModal(false)} />
+            <MatchingPreferenceModal
+              onClose={() => setShowPreferenceModal(false)}
+              onConfirm={(preferences) => {
+                setShowPreferenceModal(false);
+                applyPreferenceRematch(preferences);
+              }}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -609,7 +846,7 @@ export const FullAIChatPage = () => {
                           <span className="text-[11px] font-medium px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded">BOM需求</span>
                           <span className="text-[13px] font-bold text-gray-900">{item.original?.model}</span>
                         </div>
-                        <p className="text-[11px] text-gray-500 leading-tight">{item.original?.params} · {item.original?.package}</p>
+                        <p className="text-[11px] text-gray-500 leading-tight">{item.original?.params} 路 {item.original?.package}</p>
                       </div>
                     </div>
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-600 border border-green-100 shrink-0">匹配成功</span>
@@ -638,7 +875,7 @@ export const FullAIChatPage = () => {
                         <span className="text-gray-900 font-medium">{item.stock}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-gray-400">匹配度:</span>
+                        <span className="text-gray-400">匹配度</span>
                         <span className="text-blue-600 font-bold">100%</span>
                       </div>
                     </div>
@@ -667,7 +904,7 @@ export const FullAIChatPage = () => {
                   </div>
                 </div>
                 <p className="text-[11px] text-gray-400 mt-4 leading-relaxed px-1">
-                  * 价格受实时汇率及库存变动影响，请以最终结算页为准。AI 推荐已优先为您选择了立创现货及高性价比品牌。
+                  * 价格受实时汇率及库存变动影响，请以最终结算页为准。AI 推荐已优先为您选择立创现货及高性价比品牌。
                 </p>
               </div>
             </div>
@@ -841,7 +1078,7 @@ export const FullAIChatPage = () => {
                     : "text-gray-700"
                 }`}
               >
-                {isCanceling ? "松开 取消" : isRecording ? "松开 发送" : "按住 说话"}
+                  {isCanceling ? "松开 取消" : isRecording ? "松开 发送" : "按住 说话"}
               </span>
             </div>
           ) : (
@@ -899,15 +1136,23 @@ export const FullAIChatPage = () => {
                 <div className="mt-2 grid h-[100px] grid-cols-4 gap-2">
                   {[
                     { label: "微信文件", icon: MessageCircle, color: "bg-green-50 text-green-600", message: "已从微信选择 BOM 文件：Project_BOM_List.xlsx BOM匹配" },
-                    { label: "本地文件", icon: FolderOpen, color: "bg-orange-50 text-orange-500", message: "已从手机本地选择 BOM 文件：Project_BOM_List.xlsx BOM匹配" },
-                    { label: "拍摄", icon: Camera, color: "bg-blue-50 text-blue-500", message: "已拍摄 BOM 图片：BOM_Photo.jpg BOM匹配" },
-                    { label: "相册", icon: Images, color: "bg-purple-50 text-purple-500", message: "已从相册选择 BOM 图片：BOM_Image.jpg BOM匹配" },
+                    { label: "本地文件", icon: FolderOpen, color: "bg-orange-50 text-orange-500", message: "local-file" },
+                    { label: "拍摄", icon: Camera, color: "bg-blue-50 text-blue-500", message: "photo" },
+                    { label: "相册", icon: Images, color: "bg-purple-50 text-purple-500", message: "album" },
                   ].map(({ label, icon: Icon, color, message }) => (
                     <button
                       key={label}
                       type="button"
                       onClick={() => {
                         setShowUploadMenu(false);
+                        if (label === "微信文件") {
+                          navigate("/bom-wechat-upload");
+                          return;
+                        }
+                        if (message === "local-file" || message === "photo" || message === "album") {
+                          handleUploadParse(message);
+                          return;
+                        }
                         handleSend(message);
                       }}
                       className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-gray-50 px-1 active:bg-gray-100"

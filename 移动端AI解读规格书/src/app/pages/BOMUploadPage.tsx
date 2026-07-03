@@ -1,6 +1,6 @@
 import { ArrowRight, Camera, ChevronLeft, FileSpreadsheet, FileUp, Images, MessageCircle, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 const uploadSources = [
   {
@@ -35,7 +35,11 @@ const uploadSources = [
 
 export default function BOMUploadPage() {
   const navigate = useNavigate();
-  const [selectedSource, setSelectedSource] = useState<(typeof uploadSources)[number] | null>(null);
+  const location = useLocation();
+  const defaultSource = (location.state as { defaultSource?: string } | null)?.defaultSource;
+  const [selectedSource, setSelectedSource] = useState<(typeof uploadSources)[number] | null>(
+    () => uploadSources.find((source) => source.label === defaultSource) ?? null
+  );
   const [manualInput, setManualInput] = useState("");
 
   return (
@@ -49,14 +53,11 @@ export default function BOMUploadPage() {
 
       <main className="flex-1 overflow-auto px-4 pb-5 pt-3">
         <div className="text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[#007AFF] text-white shadow-[0_5px_12px_rgba(0,122,255,0.18)]">
-            <FileSpreadsheet className="h-5 w-5" />
-          </div>
-          <h2 className="mt-2 text-[17px] font-bold">选择 BOM 文件来源</h2>
+          <h2 className="text-[17px] font-bold">选择 BOM 文件来源</h2>
           <p className="mt-0.5 text-[10px] text-[#6E6E73]">上传后将由 AI 助手识别并完成智能配单</p>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           {uploadSources.map((source) => {
             const Icon = source.icon;
             const selected = selectedSource?.label === source.label;
@@ -64,16 +65,22 @@ export default function BOMUploadPage() {
               <button
                 key={source.label}
                 type="button"
-                onClick={() => setSelectedSource(source)}
-                className={`rounded-2xl border bg-white p-4 text-left transition active:scale-[0.98] ${
+                onClick={() => {
+                  if (source.label === "微信文件") {
+                    navigate("/bom-wechat-upload");
+                    return;
+                  }
+                  setSelectedSource(source);
+                }}
+                className={`rounded-xl border bg-white p-3 text-left transition active:scale-[0.98] ${
                   selected ? "border-[#007AFF] ring-2 ring-[#007AFF]/10" : "border-black/5"
                 }`}
               >
-                <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${source.color}`}>
-                  <Icon className="h-5 w-5" />
+                <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${source.color}`}>
+                  <Icon className="h-4.5 w-4.5" />
                 </span>
-                <div className="mt-3 text-[14px] font-semibold">{source.label}</div>
-                <div className="mt-1 text-[10px] leading-4 text-[#8E8E93]">{source.description}</div>
+                <div className="mt-2 text-[13px] font-semibold">{source.label}</div>
+                <div className="mt-0.5 text-[10px] leading-4 text-[#636366]">{source.description}</div>
               </button>
             );
           })}
@@ -101,7 +108,7 @@ export default function BOMUploadPage() {
         <div className="mt-4">
           <div className="mb-2 flex items-center gap-2">
             <span className="h-px flex-1 bg-black/5" />
-            <span className="text-[11px] text-[#8E8E93]">或手动输入物料</span>
+            <span className="text-[11px] font-semibold text-[#3C3C43]">或手动输入物料</span>
             <span className="h-px flex-1 bg-black/5" />
           </div>
           <textarea
@@ -111,7 +118,7 @@ export default function BOMUploadPage() {
               if (event.target.value.trim()) setSelectedSource(null);
             }}
             placeholder={`请输入型号/封装/用量等信息进行匹配\n\n例如：\nSMT32F103C8T6  TQFP48  50pcs\n1uF/16V  0603  100pcs`}
-            className="h-36 w-full resize-none rounded-2xl border border-black/5 bg-white p-3 text-[12px] leading-5 outline-none placeholder:text-[#AEAEB2] focus:border-[#007AFF]"
+            className="h-36 w-full resize-none rounded-2xl border border-[#C7C7CC] bg-white p-3 text-[12px] leading-5 text-[#1C1C1E] outline-none placeholder:text-[#6E6E73] focus:border-[#007AFF]"
           />
         </div>
       </main>

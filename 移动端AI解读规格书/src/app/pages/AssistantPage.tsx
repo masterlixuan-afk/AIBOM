@@ -22,6 +22,7 @@ export const AssistantPage = () => {
   ]);
   const [isLoading, setIsLoading] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const pendingResponseRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (chatEndRef.current) {
@@ -30,12 +31,13 @@ export const AssistantPage = () => {
   }, [messages, isLoading]);
 
   const handleSendMessage = (text: string) => {
+    if (!text.trim() || pendingResponseRef.current !== null) return;
     const newUserMsg: Message = { id: Date.now().toString(), type: 'user', content: text };
     setMessages(prev => [...prev, newUserMsg]);
     setIsLoading(true);
 
     // Simulate AI Response
-    setTimeout(() => {
+    pendingResponseRef.current = window.setTimeout(() => {
       let aiContent = "";
       let recommendations = undefined;
 
@@ -82,8 +84,17 @@ export const AssistantPage = () => {
       
       setMessages(prev => [...prev, newAiMsg]);
       setIsLoading(false);
+      pendingResponseRef.current = null;
     }, 1500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (pendingResponseRef.current !== null) {
+        window.clearTimeout(pendingResponseRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div className="flex justify-center bg-gray-200 min-h-screen">

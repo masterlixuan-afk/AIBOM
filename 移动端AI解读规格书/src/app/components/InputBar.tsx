@@ -47,9 +47,14 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
     }
   }, [messages, isLoading, isOpen]);
 
+  const safeSend = (text: string) => {
+    if (!text.trim() || isLoading) return;
+    onSend(text);
+  };
+
   const handleSend = () => {
-    if (inputText.trim()) {
-      onSend(inputText);
+    if (inputText.trim() && !isLoading) {
+      safeSend(inputText);
       setInputText("");
     }
   };
@@ -169,7 +174,8 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
                     {PRESET_QUESTIONS.map((q, i) => (
                       <button 
                         key={i} 
-                        onClick={() => onSend(q)}
+                        onClick={() => safeSend(q)}
+                        disabled={isLoading}
                         className="flex items-center justify-between p-3.5 bg-white rounded-xl active:bg-gray-50 transition-colors border border-gray-100 shadow-sm"
                       >
                         <span className="text-[14px] text-gray-700 text-left">{q}</span>
@@ -193,7 +199,7 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
                     <button 
                       onClick={() => {
                         setShowUploadMenu(false);
-                        onSend("已上传电路图.jpg");
+                        safeSend("已上传电路图.jpg");
                       }}
                       className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 rounded-xl transition-colors"
                     >
@@ -206,7 +212,7 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
                     <button 
                       onClick={() => {
                         setShowUploadMenu(false);
-                        onSend("Project_BOM_List.pdf BOM匹配");
+                        safeSend("Project_BOM_List.pdf BOM匹配");
                       }}
                       className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 rounded-xl transition-colors"
                     >
@@ -253,7 +259,7 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
                       setIsPressing(false); 
                       setIsCanceling(false);
                       if (sent) {
-                        onSend("帮我查找立创商城中，满足 5V 输入 3.3V 输出的 3A 降压芯片方案");
+                        safeSend("帮我查找立创商城中，满足 5V 输入 3.3V 输出的 3A 降压芯片方案");
                         setIsVoiceMode(false);
                       }
                     }}
@@ -284,7 +290,8 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
                       type="text" 
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
-                      onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+                      onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                      disabled={isLoading}
                       className="w-full bg-transparent border-none outline-none text-gray-800 text-[15px] placeholder-gray-400"
                       placeholder="咨询替代料、参数、选型建议..."
                     />
@@ -294,6 +301,7 @@ export const AISheet = ({ isOpen, onClose, onSend, initialMode = 'text', message
                 {!isVoiceMode && inputText.trim() ? (
                   <button 
                     onClick={handleSend}
+                    disabled={isLoading}
                     className="w-11 h-11 bg-gradient-to-tr from-[#0086E6] to-[#00A3FF] rounded-full flex items-center justify-center text-white shadow-[0_4px_12px_rgba(0,134,230,0.3)] active:scale-90 transition-transform"
                   >
                     <ArrowUp className="w-6 h-6" />

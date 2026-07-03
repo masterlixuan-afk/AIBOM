@@ -100,6 +100,7 @@ export const FullAIChatPageV2 = () => {
   const [showUploadMenu, setShowUploadMenu] = useState(false);
   const startY = useRef<number>(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pendingResponseRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -108,7 +109,7 @@ export const FullAIChatPageV2 = () => {
   }, [messages, isLoading]);
 
   const handleSend = (text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() || pendingResponseRef.current !== null) return;
     const hasBomRecommendations = messages.some((message) => Boolean(message.recommendations?.length));
     const userMsg: Message = {
       id: Date.now().toString(),
@@ -120,7 +121,7 @@ export const FullAIChatPageV2 = () => {
     setIsLoading(true);
 
     // Mock AI response
-    setTimeout(() => {
+    pendingResponseRef.current = window.setTimeout(() => {
       let aiMsg: Message;
       const isBomRequest = text.toLowerCase().includes("bom");
       const extractedPreferences = hasBomRecommendations ? extractPreferenceIntent(text) : [];
@@ -270,8 +271,17 @@ export const FullAIChatPageV2 = () => {
       }
       setMessages((prev) => [...prev, aiMsg]);
       setIsLoading(false);
+      pendingResponseRef.current = null;
     }, 2000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (pendingResponseRef.current !== null) {
+        window.clearTimeout(pendingResponseRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div className="flex flex-col h-screen bg-[#F5F5F5] font-sans relative">

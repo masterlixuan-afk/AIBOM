@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -126,8 +126,14 @@ export default function BOMReplacementPage() {
   const itemIndex: number = location.state?.itemIndex ?? -1;
   const fileName = location.state?.fileName || "BOM匹配结果";
   const [keyword, setKeyword] = useState("");
-  const [selectedModel, setSelectedModel] = useState(currentItem?.model || "");
-  const originalDemand = "0402 100nF±10% 50V X7R";
+  const [isDemandExpanded, setIsDemandExpanded] = useState(false);
+  const originalDemand = [
+    currentItem?.original?.model,
+    currentItem?.original?.package,
+    currentItem?.original?.params,
+  ].filter(Boolean).join(" · ") || "0402 100nF±10% 50V X7R";
+
+  const canExpandOriginalDemand = originalDemand.length > 28;
 
   const visibleCandidates = useMemo(() => {
     const query = keyword.trim().toLowerCase();
@@ -144,7 +150,6 @@ export default function BOMReplacementPage() {
   }, [currentItem?.model, keyword]);
 
   const chooseProduct = (candidate: BOMItem) => {
-    setSelectedModel(candidate.model);
     const nextResults = [...results];
     if (itemIndex >= 0) {
       nextResults[itemIndex] = {
@@ -176,10 +181,19 @@ export default function BOMReplacementPage() {
             <h1 className="text-[16px] font-semibold text-[#1C1C1E]">更换匹配商品</h1>
           </div>
         </div>
-        <div className="mt-2 rounded-xl border border-[#007AFF]/15 bg-[#F5FAFF] px-3 py-2 text-[12px] leading-[1.35]">
+        <button
+          type="button"
+          onClick={() => canExpandOriginalDemand && setIsDemandExpanded((value) => !value)}
+          className="mt-2 flex w-full items-start gap-1 rounded-xl border border-[#007AFF]/15 bg-[#F5FAFF] px-3 py-2 text-left text-[12px] leading-[1.35]"
+        >
           <span className="font-semibold text-[#007AFF]">原需求 </span>
-          <span className="font-semibold text-[#1C1C1E]">{originalDemand}</span>
-        </div>
+          <span className={`min-w-0 flex-1 font-semibold text-[#1C1C1E] ${canExpandOriginalDemand && !isDemandExpanded ? "truncate" : ""}`}>
+            {originalDemand}
+          </span>
+          {canExpandOriginalDemand && (
+            <ChevronRight className={`mt-[1px] h-4 w-4 shrink-0 text-[#007AFF] transition-transform ${isDemandExpanded ? "-rotate-90" : "rotate-90"}`} />
+          )}
+        </button>
         <label className="mt-2 flex h-9 items-center gap-2 rounded-xl bg-[#E9E9EF] px-3">
           <Search className="h-4 w-4 shrink-0 text-[#8E8E93]" />
           <input
@@ -199,67 +213,65 @@ export default function BOMReplacementPage() {
 
         {visibleCandidates.map((item) => {
           const meta = item.matchMeta!;
-          const isSelected = selectedModel === item.model;
+          const isCurrentMatch = item.model === currentItem?.model;
           return (
-            <button
-              type="button"
+            <div
               key={item.model}
-              onClick={() => chooseProduct(item)}
-              className={`w-full rounded-2xl border bg-white p-3 text-left transition active:scale-[0.995] ${
-                isSelected ? "border-[#007AFF] shadow-[0_0_0_1px_rgba(0,122,255,0.12)]" : "border-black/5"
-              }`}
+              className="w-full rounded-2xl border border-black/5 bg-white p-2.5 text-left"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-[14px] font-semibold text-[#007AFF]">{item.model}</div>
-                </div>
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                    isSelected ? "border-[#007AFF] bg-[#007AFF] text-white" : "border-[#C7C7CC] text-transparent"
-                  }`}
-                >
-                  <Check className="h-3.5 w-3.5" />
-                </span>
-              </div>
-
-              <div className="mt-2 grid grid-cols-[42px_minmax(0,1fr)] gap-x-2 gap-y-1.5 rounded-xl bg-[#F7F7FA] p-2.5 text-[11px] leading-[1.4]">
-                <span className="font-medium text-[#8E8E93]">封装</span>
-                <span className="font-semibold text-[#1C1C1E]">{meta.package}</span>
-                <span className="font-medium text-[#8E8E93]">参数</span>
-                <span className="font-semibold text-[#1C1C1E]">{meta.params}</span>
-                <span className="font-medium text-[#8E8E93]">品牌</span>
-                <span className="font-semibold text-[#1C1C1E]">{item.brand}</span>
-                <span className="font-medium text-[#8E8E93]">类目</span>
-                <span className="font-semibold text-[#1C1C1E]">{meta.category}</span>
-              </div>
-
-              <div className="mt-2 text-[11px] leading-[1.4]">
-                <div>
-                  <span className="text-[#8E8E93]">类型/交期 </span>
-                  <span className="font-medium text-[#1C1C1E]">{meta.productType} · {meta.delivery}</span>
-                </div>
-                <div className="mt-1.5 border-t border-black/5 pt-1.5">
-                  <span className="text-[#8E8E93]">库存 </span>
-                  <span className="font-medium text-[#1C1C1E]">{item.stock}</span>
-                  <span className="mx-1 text-[#C7C7CC]">·</span>
-                  <span className="text-[#8E8E93]">起订量 </span>
-                  <span className="font-medium text-[#1C1C1E]">{meta.moq}</span>
-                  <span className="mx-1 text-[#C7C7CC]">·</span>
-                  <span className="text-[#8E8E93]">数量 </span>
-                  <span className="font-medium text-[#1C1C1E]">{meta.quantity}</span>
-                </div>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[#8E8E93]">单价 </span>
-                    {meta.originalPrice !== "--" && (
-                      <span className="mr-1 text-[#8E8E93] line-through">{meta.originalPrice}</span>
-                    )}
-                    <span className="font-medium text-[#FF3B30]">{meta.unitPrice}</span>
+              <div className="rounded-xl bg-[#F7F7FA] p-2">
+                <div className="relative grid grid-cols-[38px_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-xl bg-white p-2 text-[11px] leading-[1.35]">
+                  <button
+                    type="button"
+                    onClick={() => chooseProduct(item)}
+                    className={`absolute right-2 top-2 z-10 rounded-full px-3 py-1 text-[11px] font-semibold active:scale-[0.98] ${
+                      isCurrentMatch ? "bg-gray-100 text-gray-500" : "bg-[#007AFF] text-white"
+                    }`}
+                  >
+                    {isCurrentMatch ? "已选择" : "选择"}
+                  </button>
+                  <span className="font-medium text-[#8E8E93]">型号</span>
+                  <div className="flex min-w-0 items-start gap-2 pr-14">
+                    <span className="min-w-0 flex-1 break-all text-[13px] font-semibold leading-[1.3] text-[#1C1C1E]">{item.model}</span>
+                    <span className={`ml-auto flex shrink-0 flex-col items-end rounded px-1.5 py-0.5 text-right text-[9px] font-semibold leading-[1.3] ${
+                      meta.productType === "现货"
+                        ? "bg-green-50 text-green-600"
+                        : meta.productType === "海外代购"
+                          ? "bg-purple-50 text-purple-700"
+                          : "bg-orange-50 text-orange-600"
+                    }`}>
+                      <span>{meta.productType}</span>
+                      {meta.productType !== "现货" && <span className="font-medium opacity-75">{meta.delivery}</span>}
+                    </span>
                   </div>
-                  <span className="shrink-0 font-semibold text-[#FF3B30]">合计 {meta.totalPrice}</span>
+                  <span className="font-medium text-[#8E8E93]">封装</span>
+                  <span className="font-semibold text-[#1C1C1E]">{meta.package}</span>
+                  <span className="font-medium text-[#8E8E93]">参数</span>
+                  <span className="font-semibold text-[#1C1C1E]">{meta.params}</span>
+                  <span className="font-medium text-[#8E8E93]">品牌</span>
+                  <span className="font-semibold text-[#1C1C1E]">{item.brand}</span>
+                  <span className="font-medium text-[#8E8E93]">商品编号</span>
+                  <span className="font-semibold text-[#1C1C1E]">{meta.cCode}</span>
+                  <ChevronRight className="absolute right-0.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#8E8E93]" />
+                </div>
+
+                <div className="mt-1 text-[11px] leading-[1.35]">
+                  <div className="border-t border-black/5 pt-1 text-[10px] text-[#3C3C43]">
+                    <span>库存 {item.stock}</span>
+                    <span className="mx-1 text-[#C7C7CC]">·</span>
+                    <span>起订 {meta.moq}</span>
+                    <span className="float-right font-semibold text-[#1C1C1E]">购买数量 {meta.quantity}</span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[#8E8E93]">单价 </span>
+                      <span className="font-medium text-[#FF3B30]">{meta.unitPrice}</span>
+                    </div>
+                    <span className="shrink-0 font-semibold text-[#FF3B30]">合计 {meta.totalPrice}</span>
+                  </div>
                 </div>
               </div>
-            </button>
+            </div>
           );
         })}
 
