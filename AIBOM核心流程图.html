@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIBOM 核心流程图</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #1f2933;
+      --muted: #667085;
+      --line: #d7dde5;
+      --accent: #166534;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+    }
+
+    header {
+      padding: 32px 40px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    main {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+    }
+
+    section {
+      margin: 0 0 24px;
+      padding: 24px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: auto;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 20px;
+      font-weight: 650;
+    }
+
+    .note {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .mermaid {
+      min-width: 760px;
+      padding: 12px 0;
+    }
+
+    @media (max-width: 760px) {
+      header {
+        padding: 24px 18px 16px;
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+
+      main {
+        padding: 16px 12px 32px;
+      }
+
+      section {
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AIBOM 核心流程图</h1>
+    <div class="meta">更新时间：2026-07-05。已将核心总流程拆成多张图，避免 Mermaid 预览卡住。</div>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. 用户入口与 BOM 识别</h2>
+      <div class="mermaid">
+flowchart TD
+  A["用户进入 AI 小助手或 BOM 配单主页"] --> B["用户发送任意内容"]
+  B --> C0["AI 助手展示状态<br/>正在解析内容"]
+  C0 --> B1{"消息类型"}
+
+  B1 -- "1. 直接发送文字" --> C["解析文本内容"]
+  B1 -- "2. 上传文件/图片<br/>不带文字" --> E["校验并解析文件/图片内容"]
+  B1 -- "3. 上传文件/图片<br/>带文字说明" --> F["同时解析附件和文字说明"]
+
+  C --> G{"解析是否成功"}
+  E --> G
+  F --> G
+
+  G -- "解析失败" --> G1["AI 助手回复<br/>文件/图片/内容解析失败，请重新上传"]
+  G -- "解析成功" --> D0["AI 助手展示状态<br/>正在分析需求"]
+
+  D0 --> D{"是否为 BOM 配单需求"}
+  D -- "是 BOM 意图<br/>但没有文件或 BOM 数据" --> D1["AI 助手回复 BOM 操作指引<br/>引导上传文件/图片或发送 BOM 内容"]
+  D -- "不是 BOM" --> D2["AI 助手回复<br/>目前仅支持 BOM 配单"]
+  D -- "是 BOM<br/>且有可用 BOM 数据" --> I["进入：BOM 匹配结果展示"]
+  D1 --> B
+      </div>
+    </section>
+
+    <section>
+      <h2>2. BOM 匹配结果展示</h2>
+      <div class="mermaid">
+flowchart TD
+  I["AI 助手展示状态<br/>正在匹配结果"] --> K["BOM 服务识别 BOM 字段与物料需求"]
+  K --> L["BOM 服务查询库存、价格、交期"]
+  L --> M["BOM 服务生成结构化匹配结果"]
+
+  M -- "匹配失败/处理异常/超时" --> M1["AI 助手展示异常提示<br/>匹配失败或处理发生异常，请稍后重试"]
+  M -- "匹配完成" --> O["AI 助手展示匹配结果"]
+
+  O --> P["结果摘要<br/>合计项数、完全匹配、待确认、无法匹配、金额、交期"]
+  O --> Q["结果预览卡片<br/>原始需求 vs 匹配结果"]
+  O --> R["默认匹配规则说明<br/>仅首次匹配展示"]
+  O --> S["快捷偏好指令<br/>由后端返回，前端展示"]
+  O --> T["查看完整匹配结果入口<br/>进入详情页，本文不展开"]
+
+  P --> U{"用户是否调整匹配偏好"}
+  Q --> U
+  R --> U
+  S --> U
+  T --> T1["进入详情页<br/>本文不展开"]
+
+  U -- "不调整" --> V["核心流程结束<br/>用户可查看完整结果"]
+  U -- "调整" --> NEXT["进入：偏好重匹配闭环"]
+      </div>
+    </section>
+
+    <section>
+      <h2>3. 偏好重匹配闭环</h2>
+      <div class="mermaid">
+flowchart TD
+  U["用户调整匹配偏好"] --> A{"偏好来源"}
+
+  A -- "点击快捷指令" --> W["前端提交快捷偏好给后端"]
+  A -- "发送自然语言偏好" --> X["LLM 识别并提取匹配偏好"]
+
+  W --> Y["进入偏好重匹配处理状态"]
+  X --> Z{"偏好是否清晰且可执行"}
+  Z -- "模糊" --> Z1["LLM 追问澄清<br/>例如询问价格、交期、品牌等方向"]
+  Z -- "超出范围" --> Z2["LLM 告知暂不支持<br/>说明当前支持价格、交期、品牌类型、指定品牌"]
+  Z -- "清晰可执行" --> Z3["LLM 复述结构化偏好<br/>询问用户是否按该偏好重新匹配"]
+  Z3 -- "用户未确认" --> Z4["不调用后端重匹配"]
+  Z3 -- "用户确认" --> Y
+
+  Y --> AA["后端应用匹配偏好"]
+  AA --> AB["重新查询库存、价格、交期"]
+  AB --> AC["生成新的匹配结果"]
+  AC --> AD["AI 助手复述本次匹配逻辑<br/>展示新的摘要和预览卡片"]
+  AD --> U
+      </div>
+    </section>
+
+    <section>
+      <h2>LLM 参与点</h2>
+      <div class="mermaid">
+flowchart TD
+  A["LLM 参与范围"] --> B["1. BOM 意图识别"]
+  A --> C["2. BOM 操作引导回复"]
+  A --> D["3. 纯文本是否为 BOM 配单内容的判断"]
+  A --> E["4. 自然语言匹配偏好识别"]
+  A --> F["5. 模糊偏好澄清"]
+  A --> G["6. 偏好支持范围判断"]
+  A --> H["7. 自然语言偏好转结构化参数"]
+  A --> I["8. 复述偏好并请求用户确认"]
+  A --> J["9. 可选：错误提示润色、结果摘要表达"]
+
+  B --> B1["例：帮我处理 BOM、这份物料清单帮我配一下"]
+  E --> E1["例：低价优先、只要国产品牌、交期小于 7 天"]
+  H --> H1["结构化字段：价格、交期、品牌类型、指定品牌"]
+  J --> J1["数量、金额、交期、状态必须来自后端结果"]
+      </div>
+    </section>
+
+    <section>
+      <h2>LLM 不参与的部分</h2>
+      <div class="mermaid">
+flowchart TD
+  A["LLM 不参与真实业务处理"] --> B["文件上传与文件校验"]
+  A --> C["附件是否为 BOM 表的判断"]
+  A --> D["表格解析、图片文字识别、BOM 字段识别"]
+  A --> E["物料匹配和型号推荐"]
+  A --> F["价格、库存、交期判断"]
+  A --> G["匹配状态判定：已匹配、待确认、无法匹配"]
+  A --> H["快捷指令生成和展示"]
+  A --> I["快捷指令提交后的后端重匹配"]
+  A --> J["结构化结果返回与前端渲染"]
+
+  E --> E1["LLM 不允许生成或修改商品型号、推荐型号、匹配结果"]
+  F --> F1["LLM 不允许生成或修改价格、库存、交期"]
+  G --> G1["状态以后端/BOM 服务返回为准"]
+      </div>
+    </section>
+
+    <section>
+      <h2>自然语言偏好子流程</h2>
+      <div class="mermaid">
+flowchart TD
+  A["BOM 已完成匹配"] --> B["用户继续输入偏好要求"]
+  B --> C["LLM 判断是否为匹配偏好意图"]
+
+  C -- "非偏好请求" --> C1["交给普通对话或其他意图流程"]
+  C -- "偏好意图" --> D{"表达是否清晰"}
+
+  D -- "模糊" --> D1["LLM 澄清问题<br/>询问用户想按价格、交期、品牌等哪类方向调整"]
+  D -- "清晰" --> E{"是否属于支持范围"}
+
+  E -- "不支持" --> E1["LLM 告知暂不支持<br/>并说明当前支持范围"]
+  E -- "支持" --> F["LLM 提取结构化偏好"]
+
+  F --> G["AI 助手展示确认<br/>是否按照 xxx 重新匹配"]
+  G -- "用户取消/未确认" --> H["不调用后端重匹配"]
+  G -- "用户确认" --> I["后端按结构化偏好重新匹配"]
+  I --> J["AI 助手展示新的匹配结果"]
+      </div>
+    </section>
+
+    <section>
+      <h2>偏好支持范围</h2>
+      <div class="mermaid">
+flowchart LR
+  A["当前支持的自然语言偏好"] --> B["价格<br/>价格优先/低价优先"]
+  A --> C["交期<br/>1 天、4 天、7 天、10 天或自定义天数"]
+  A --> D["品牌类型<br/>国产、台产、国际品牌"]
+  A --> E["指定品牌<br/>指定或排除某些品牌"]
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+
+    mermaid.initialize({
+      startOnLoad: true,
+      securityLevel: "loose",
+      theme: "base",
+      themeVariables: {
+        primaryColor: "#eef8f0",
+        primaryTextColor: "#1f2933",
+        primaryBorderColor: "#166534",
+        lineColor: "#667085",
+        secondaryColor: "#f8fafc",
+        tertiaryColor: "#ffffff",
+        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'
+      },
+      flowchart: {
+        curve: "basis",
+        htmlLabels: true,
+        nodeSpacing: 48,
+        rankSpacing: 56
+      }
+    });
+  </script>
+</body>
+</html>
